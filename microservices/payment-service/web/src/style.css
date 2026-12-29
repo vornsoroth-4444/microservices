@@ -1,0 +1,45 @@
+﻿@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap");
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #f9f8f4;
+  --color-paper: #fffefa;
+  --color-line: #e1dfd6;
+  --color-ink: #292f27;
+  --color-muted: #666b60;
+  --color-olive: #354b3d;
+  --color-olive-dark: #24372c;
+  --font-sans: "DM Sans", sans-serif;
+  --font-display: "Playfair Display", Georgia, serif;
+}
+
+html { scroll-padding-top: 92px; }
+button:enabled, select { cursor: pointer; }
+button:disabled { cursor: default; }
+.sand { background: #ebe4d6; }
+.sage { background: #e3e8df; }
+.clay { background: #f1e1d7; }
+.hero-scene { background: linear-gradient(105deg, #e9e8dd, #d1d9cd); }
+.scene-sun { background: #e6c990; }
+.scene-hill-back { background: #a6ad90; }
+.scene-hill-front { background: #637560; }
+.scene-stem { background: #425443; }
+.scene-stem::before, .scene-stem::after {
+  content: "";
+  position: absolute;
+  width: 19px;
+  height: 50px;
+  background: #52664e;
+  border-radius: 100% 0;
+  transform-origin: bottom;
+  transform: translate(-90%, -40%) rotate(-35deg);
+}
+.scene-stem::after { transform: translateY(15%) rotate(10deg); }
+#bag { min-width: 0; }
+#bag :is(input, select, button, label, small, p) { font-size: 12px; }
+#bag :is(input, select) { min-height: 40px; }
+#bag .cart-thumb { overflow: hidden; }
+@media (max-width: 640px) {
+  .scene-label, .scene-caption, .scene-stem { display: none; }
+  .hero-scene { opacity: .35; }
+}

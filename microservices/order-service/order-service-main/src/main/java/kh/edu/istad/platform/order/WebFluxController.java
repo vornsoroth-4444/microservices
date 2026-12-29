@@ -54,7 +54,7 @@ public class  WebFluxController {
 
     }
 
-    @Value("${global.version}")
+    @Value("${global.version:local}")
     private String globalVersion;
 
    private final ServicePropConfig servicePropConfig;

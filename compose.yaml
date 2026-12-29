@@ -1,0 +1,118 @@
+name: istad-checkout
+x-spring: &spring
+  image: eclipse-temurin:25-jre
+  command: ["java", "-jar", "/app.jar"]
+  depends_on:
+    postgres:
+      condition: service_healthy
+    mongo:
+      condition: service_healthy
+x-env: &env
+  JAVA_TOOL_OPTIONS: -Xmx384m -XX:ActiveProcessorCount=2
+  SPRING_CLOUD_CONSUL_ENABLED: "false"
+  SPRING_CLOUD_CONSUL_CONFIG_ENABLED: "false"
+  SPRING_CLOUD_COMPATIBILITY_VERIFIER_ENABLED: "false"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: iteuser
+      POSTGRES_PASSWORD: ${CHECKOUT_DB_PASSWORD:?Set a URL-safe database password}
+    volumes:
+      - checkout-data:/var/lib/postgresql/data
+      - ./deployment/postgres/init_db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "iteuser", "-d", "db_order", "-h", "127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  mongo:
+    image: mongo:7.0
+    volumes:
+      - catalog-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  iam:
+    <<: *spring
+    volumes:
+      - ./microservices/iam-service/iam-main/build/libs/iam-main-1.0.0.jar:/app.jar:ro
+    environment:
+      <<: *env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/db_oauth2
+      SPRING_DATASOURCE_USERNAME: iteuser
+      SPRING_DATASOURCE_PASSWORD: ${CHECKOUT_DB_PASSWORD}
+      OAUTH2_ISSUER: http://iam:9000
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: WARN
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: WARN
+  customer:
+    <<: *spring
+    volumes:
+      - ./microservices/customer-service/customer-service-main/build/libs/customer-service-main-1.0.0.jar:/app.jar:ro
+    environment:
+      <<: *env
+      CHECKOUT_SECRET: ${CHECKOUT_SECRET:?Set a private service key}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/db_customer
+      SPRING_DATASOURCE_USERNAME: iteuser
+      SPRING_DATASOURCE_PASSWORD: ${CHECKOUT_DB_PASSWORD}
+      CUSTOMER_MONGODB_URI: mongodb://mongo:27017/db_customer
+  product:
+    <<: *spring
+    volumes:
+      - ./microservices/product-service/build/libs/product-service-1.0.0.jar:/app.jar:ro
+    environment:
+      <<: *env
+      PRODUCT_MONGODB_URI: mongodb://mongo:27017/db_product
+  order:
+    <<: *spring
+    volumes:
+      - ./microservices/order-service/order-service-main/build/libs/order-service-main-1.0.0.jar:/app.jar:ro
+    environment:
+      <<: *env
+      CHECKOUT_SECRET: ${CHECKOUT_SECRET}
+      PRODUCT_URL: http://product:9093
+      SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/db_order
+      SPRING_R2DBC_PASSWORD: ${CHECKOUT_DB_PASSWORD}
+      SPRING_LIQUIBASE_URL: jdbc:postgresql://postgres:5432/db_order
+      SPRING_LIQUIBASE_PASSWORD: ${CHECKOUT_DB_PASSWORD}
+  api:
+    build: ./microservices/payment-service
+    env_file: ./microservices/payment-service/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://iteuser:${CHECKOUT_DB_PASSWORD}@postgres:5432/db_payment
+      CHECKOUT_SECRET: ${CHECKOUT_SECRET}
+      IAM_URL: http://iam:9000
+      IAM_ISSUER: http://iam:9000
+      CUSTOMER_URL: http://customer:9091
+      ORDER_URL: http://order:9092
+      PRODUCT_URL: http://product:9093
+      FRONTEND_URL: http://localhost:${WEB_PORT:-5173}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      iam:
+        condition: service_started
+      customer:
+        condition: service_started
+      order:
+        condition: service_started
+      product:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+  web:
+    build:
+      context: ./microservices/payment-service/web
+      args:
+        VITE_API_URL: http://localhost:${API_PORT:-8000}
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:80"
+
+volumes:
+  checkout-data:
+  catalog-data:

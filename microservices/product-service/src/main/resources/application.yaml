@@ -1,0 +1,7 @@
+server:
+  port: 9093
+spring:
+  application:
+    name: product-service
+  mongodb:
+    uri: ${PRODUCT_MONGODB_URI:mongodb://localhost:27017/db_product}

@@ -17,7 +17,7 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@Document(collation = "customers")
+@Document
 public class CustomerDocument implements Persistable<String> {
 
     @Id
