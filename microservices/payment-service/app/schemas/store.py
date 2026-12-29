@@ -20,9 +20,11 @@ class Identity(BaseModel):
     username: str = Field(min_length=1)
     name: str
     email: str
+    roles: list[str] = Field(default_factory=list, exclude=True)
 
 
 class Profile(BaseModel):
+    isAdmin: bool = False
     id: UUID
     username: str
     givenName: str | None
@@ -36,7 +38,8 @@ class Product(BaseModel):
     sku: str
     price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     category: str
-    color: str
+    quantity: int = Field(ge=0)
+    imageUrl: str | None = None
     detail: str
 
 
@@ -70,6 +73,7 @@ class Order(BaseModel):
     currency: Literal["USD", "KHR"]
     status: Literal["PENDING", "PAID", "CANCELLED"]
     payment_id: UUID | None = None
+    active_payment_id: UUID | None = None
     items: list[OrderLine] = Field(min_length=1)
 
 

@@ -372,6 +372,17 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         del app.dependency_overrides[current_user]
         self.assertEqual((await self.api.get(f"payments/{pid}")).status_code, 401)
 
+    async def test_order_link_recovers_only_the_customers_active_payment(self):
+        pid = await self.start()
+        order_id = next(iter(self.orders))
+        url = f"orders/{order_id}"
+        self.assertEqual((await self.api.get(url)).json()["active_payment_id"], pid)
+        await self.due(expire=True)
+        await self.api.post(f"payments/{pid}/check")
+        self.assertIsNone((await self.api.get(url)).json()["active_payment_id"])
+        self.user = self.user.model_copy(update={"id": uuid4()})
+        self.assertEqual((await self.api.get(url)).status_code, 404)
+
     async def test_order_delivery_retries(self):
         pid = await self.start()
         self.response = {"responseCode": 0, "data": {

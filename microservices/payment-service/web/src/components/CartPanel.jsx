@@ -7,7 +7,6 @@ export default function CartPanel({
   cartCount,
   total,
   customer,
-  onLogin,
   method,
   onMethodChange,
   mode,
@@ -30,33 +29,20 @@ export default function CartPanel({
   return (
     <aside
       id="bag"
-      className="sticky top-[95px] border border-line bg-paper px-6 pt-5 pb-4 shadow-[0_5px_22px_rgb(42_43_35/2.5%)] max-sm:static max-sm:px-5"
+      className={order && !paid ? "order-panels" : "bag-panel"}
     >
-      <div className="flex items-center gap-2 text-[8px] font-bold tracking-[.16em] text-muted">
-        YOUR BAG
-        <span className="grid min-w-[21px] place-items-center rounded-full bg-[#e8e6dd] px-1 py-1 text-[9px] tracking-normal">
-          {cartCount}
-        </span>
+      <section className={order && !paid ? "bag-panel" : undefined}>
+      <div className="bag-heading">
+        <h2>{paid ? "Paid order" : order ? "Order summary" : "Your bag"}</h2>
+        <span>{cartCount}</span>
       </div>
-      {!customer ? (
-        <form className="mt-4 grid gap-2 border-t border-line pt-4" onSubmit={onLogin}>
-          <h3 className="font-display text-lg">Sign in to check out</h3>
-          <label htmlFor="username">Username or email</label>
-          <input id="username" name="username" required autoComplete="username" className="border border-line px-3" />
-          <label htmlFor="password">Password</label>
-          <input id="password" name="password" type="password" required autoComplete="current-password" className="border border-line px-3" />
-          <button className="mb-3 h-11 bg-olive text-white disabled:opacity-50" disabled={busy}>Sign in</button>
-        </form>
-      ) : (
-        <div className="mt-4 border-t border-line py-3 text-xs text-muted">
-          <strong className="block text-ink">{customer.givenName} {customer.familyName}</strong>
-          {customer.email}
+      {cartCount > 0 && (
+        <div className="buyer">
+          <strong>{customer.givenName || customer.username} {customer.familyName}</strong>
+          <span>{customer.email}</span>
         </div>
       )}
-      {error && <p role="alert" className="my-3 text-red-700">{error}</p>}
-      <h2 className="mt-2 mb-4 font-display text-[23px] tracking-tight">
-        {paid ? "All yours." : "The good stuff."}
-      </h2>
+      {error && !order && <p role="alert" className="my-3 text-red-700">{error}</p>}
 
       {paid ? (
         <div className="py-6 text-center">
@@ -73,9 +59,12 @@ export default function CartPanel({
               <strong>${(line.price * line.quantity).toFixed(2)}</strong>
             </li>)}
           </ul>
-          <small className="text-[8px] tracking-widest text-muted">
-            ORDER · {order?.id?.slice(0, 8).toUpperCase()}
-          </small>
+          {payment?.payment?.status === "paid" && payment.payment.id === order.payment_id && (
+            <p className="text-muted">
+              {payment.payment.method === "bakong" ? "Bakong KHQR" : "Stripe"}
+              <span className="block">Reference {payment.payment.transaction_reference}</span>
+            </p>
+          )}
           <button
             type="button"
             className="mt-5 flex h-11 w-full items-center justify-between bg-olive px-4 text-xs font-semibold text-white hover:bg-olive-dark"
@@ -91,9 +80,9 @@ export default function CartPanel({
               cartLines.map((line) => (
                 <div className="flex items-center gap-3 py-2.5" key={line.id}>
                   <div
-                    className={`cart-thumb ${line.color} grid size-[51px] shrink-0 place-items-center`}
+                    className="cart-thumb grid size-[51px] shrink-0 place-items-center"
                   >
-                    <ProductArt type={line.sku} />
+                    <ProductArt imageUrl={line.imageUrl} name={line.name} />
                   </div>
                   <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 text-[10px]">
                     <strong className="overflow-hidden text-ellipsis whitespace-nowrap">
@@ -102,7 +91,9 @@ export default function CartPanel({
                     <span className="font-semibold">
                       ${line.price.toFixed(2)}
                     </span>
-                    <div className="col-span-2 flex items-center gap-2.5 text-muted">
+                    {order ? <span className="col-span-2 text-muted">
+                      {line.quantity} &times; ${line.price.toFixed(2)} = ${(line.quantity * line.price).toFixed(2)}
+                    </span> : <div className="col-span-2 flex items-center gap-2.5 text-muted">
                       <button
                         className="grid size-5 place-items-center border border-line disabled:opacity-40"
                         disabled={busy || !!order}
@@ -114,30 +105,27 @@ export default function CartPanel({
                       <span>{line.quantity}</span>
                       <button
                         className="grid size-5 place-items-center border border-line disabled:opacity-40"
-                        disabled={busy || !!order}
+                        disabled={busy || !!order || line.quantity >= Math.min(99, line.stock)}
                         onClick={() => onAdd(line)}
                         aria-label={`Add one ${line.name}`}
                       >
                         +
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 </div>
               ))
             ) : (
-              <div className="flex items-center gap-3 px-1 py-6">
-                <span className="grid size-[34px] place-items-center rounded-full border border-line text-muted">
-                  ＋
-                </span>
-                <p className="m-0 font-display text-[13px] italic leading-relaxed text-muted">
-                  Your next favorite thing
-                  <br />
-                  is waiting over there.
-                </p>
+              <div className="empty-bag">
+                <svg viewBox="0 0 40 44" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 13h28l3 27H3zM13 18V10a7 7 0 1 1 14 0v8"/>
+                </svg>
+                <strong>Your bag is empty</strong>
+                <p>Add an item to get started.</p>
               </div>
             )}
           </div>
-          <div className="pt-2.5 text-[10px] text-muted">
+          {cartCount > 0 && <div className="pt-2.5 text-[10px] text-muted">
             <div className="flex justify-between py-1">
               <span>Subtotal</span>
               <span>${total.toFixed(2)}</span>
@@ -155,14 +143,24 @@ export default function CartPanel({
                 </small>
               </strong>
             </div>
-          </div>
+          </div>}
 
           {customer && !order && cartCount > 0 && (
             <button className="mt-4 h-11 w-full bg-olive text-white disabled:opacity-50" disabled={busy} onClick={onCheckout}>
               Place order
             </button>
           )}
-          {order && <p className="mt-3 text-muted">Order {order.id.slice(0, 8).toUpperCase()} &middot; {order.status}</p>}
+        </>
+      )}
+      </section>
+      {order && !paid && (
+        <section className="bag-panel payment-panel" aria-label="Payment">
+          <h2>Payment</h2>
+          {error && <p role="alert" className="my-3 text-red-700">{error}</p>}
+          {order.status === "CANCELLED" && <>
+            <p>This order was cancelled.</p>
+            <button className="mt-3 underline" onClick={onNewOrder}>Continue shopping</button>
+          </>}
           {payment?.payment?.status === "paid" && !paid && (
             <p role="status" className="my-4">Payment received. Waiting for the store to confirm your order&hellip;</p>
           )}
@@ -271,7 +269,7 @@ export default function CartPanel({
                 {payment.payment.status === "pending" ? "Cancel Stripe checkout" : "Choose payment method"}
               </button>
             )}
-        </>
+        </section>
       )}
     </aside>
   );
@@ -280,7 +278,8 @@ export default function CartPanel({
 function PaymentOption({ selected, icon, title, detail, brands, onClick }) {
   return (
     <button
-      className={`flex h-[49px] w-full items-center gap-2 border px-2 text-left transition ${selected ? "border-[#78866f] bg-[#f6f7f1]" : "border-[#e6e4dc] bg-paper"}`}
+      aria-pressed={selected}
+      className={`flex min-h-16 w-full items-center gap-3 rounded-lg border p-3 text-left transition ${selected ? "border-[#78866f] bg-[#f6f7f1]" : "border-[#e6e4dc] bg-paper"}`}
       onClick={onClick}
     >
       <span
@@ -293,7 +292,7 @@ function PaymentOption({ selected, icon, title, detail, brands, onClick }) {
       </span>
       <span className="flex-1 text-[9px] font-bold">
         {title}
-        <small className="mt-0.5 block text-[8px] font-normal text-[#929187]">
+        <small className="mt-0.5 block font-normal text-muted">
           {detail}
         </small>
       </span>

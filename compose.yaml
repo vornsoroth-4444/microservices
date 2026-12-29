@@ -21,7 +21,8 @@ services:
       POSTGRES_PASSWORD: ${CHECKOUT_DB_PASSWORD:?Set a URL-safe database password}
     volumes:
       - checkout-data:/var/lib/postgresql/data
-      - ./deployment/postgres/init_db:/docker-entrypoint-initdb.d:ro
+      - ./deployment/postgres/init_db/001_create_db.sql:/docker-entrypoint-initdb.d/001_create_db.sql:ro
+      - ./deployment/checkout/catalog.sql:/docker-entrypoint-initdb.d/002_catalog.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "iteuser", "-d", "db_order", "-h", "127.0.0.1"]
       interval: 3s
@@ -65,7 +66,13 @@ services:
       - ./microservices/product-service/build/libs/product-service-1.0.0.jar:/app.jar:ro
     environment:
       <<: *env
-      PRODUCT_MONGODB_URI: mongodb://mongo:27017/db_product
+      CHECKOUT_SECRET: ${CHECKOUT_SECRET}
+      PRODUCT_DATABASE_URL: ${PRODUCT_DATABASE_URL:-r2dbc:postgresql://host.docker.internal:5433/ecom_db}
+      PRODUCT_DATABASE_USER: ${PRODUCT_DATABASE_USER:?Set the product database user}
+      PRODUCT_DATABASE_PASSWORD: ${PRODUCT_DATABASE_PASSWORD:?Set the product database password}
+      PRODUCT_IMAGE_BASE_URL: ${PRODUCT_IMAGE_BASE_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
   order:
     <<: *spring
     volumes:
@@ -80,7 +87,16 @@ services:
       SPRING_LIQUIBASE_PASSWORD: ${CHECKOUT_DB_PASSWORD}
   api:
     build: ./microservices/payment-service
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=5).close()"]
+      interval: 15s
+      timeout: 7s
+      start_period: 120s
+      start_interval: 4s
+      retries: 4
     env_file: ./microservices/payment-service/.env
+    volumes:
+      - product-images:/service/product-images
     environment:
       DATABASE_URL: postgresql+asyncpg://iteuser:${CHECKOUT_DB_PASSWORD}@postgres:5432/db_payment
       CHECKOUT_SECRET: ${CHECKOUT_SECRET}
@@ -109,10 +125,12 @@ services:
       args:
         VITE_API_URL: http://localhost:${API_PORT:-8000}
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${WEB_PORT:-5173}:80"
 
 volumes:
   checkout-data:
   catalog-data:
+  product-images:

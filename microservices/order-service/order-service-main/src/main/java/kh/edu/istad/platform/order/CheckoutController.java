@@ -48,7 +48,7 @@ class CheckoutController {
 
     record CartItem(UUID id, int quantity) {}
     record Cart(List<CartItem> items) {}
-    record Product(UUID id, String name, String sku, BigDecimal price) {}
+    record Product(UUID id, String name, String sku, BigDecimal price, int quantity) {}
     record Line(UUID id, String name, String sku, BigDecimal price, int quantity) {
         BigDecimal subtotal() { return price.multiply(BigDecimal.valueOf(quantity)); }
     }
@@ -72,6 +72,8 @@ class CheckoutController {
                         .onErrorMap(e -> !(e instanceof ResponseStatusException), e -> new ResponseStatusException(BAD_GATEWAY))
                         .filter(p -> item.id().equals(p.id()) && p.price().signum() > 0 && p.price().scale() <= 2)
                         .switchIfEmpty(Mono.error(new ResponseStatusException(BAD_GATEWAY)))
+                        .filter(p -> item.quantity() <= p.quantity())
+                        .switchIfEmpty(Mono.error(new ResponseStatusException(CONFLICT, "Insufficient stock")))
                         .map(p -> new Line(p.id(), p.name(), p.sku(), p.price(), item.quantity())), 8)
                 .collectList().flatMap(lines -> save(owner, lines).as(transaction::transactional));
     }
@@ -79,6 +81,10 @@ class CheckoutController {
     private Mono<Order> save(UUID owner, List<Line> lines) {
         UUID id = UUID.randomUUID();
         BigDecimal total = lines.stream().map(Line::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        // Keep orders within the numeric(12,2) limit of the payment ledger.
+        if (total.compareTo(new BigDecimal("10000000000")) >= 0) {
+            return Mono.error(new ResponseStatusException(BAD_REQUEST, "Order total is too large"));
+        }
         return db.sql("""
                 INSERT INTO orders(id, customer_id, price, currency, order_status, tracking_id)
                 VALUES (:id, :owner, :total, 'USD', 'PENDING', :tracking)

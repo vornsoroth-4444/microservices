@@ -8,7 +8,7 @@ from app.config import settings
 from app.schemas.store import Cart, Identity, Login, Order, Product, Profile, Receipt, Token
 
 
-async def request(base, path, model, *, owner=None, body=None):
+async def request(base, path, model, *, owner=None, body=None, method=None):
     headers = {}
     if owner:
         if not settings.checkout_secret:
@@ -16,7 +16,7 @@ async def request(base, path, model, *, owner=None, body=None):
         headers = {"X-Checkout-Key": settings.checkout_secret, "X-Customer-Id": str(owner)}
     try:
         async with httpx.AsyncClient(base_url=base, timeout=12, trust_env=False) as client:
-            response = await client.request("POST" if body is not None else "GET", path, json=body, headers=headers)
+            response = await client.request(method or ("POST" if body is not None else "GET"), path, json=body, headers=headers)
             response.raise_for_status()
             return TypeAdapter(model).validate_json(response.content)
     except httpx.HTTPStatusError as exc:
@@ -24,6 +24,12 @@ async def request(base, path, model, *, owner=None, body=None):
         errors = {400: "Invalid request", 401: "Incorrect username or password",
                   403: "Checkout access denied", 404: "Product or order not found",
                   409: "This order cannot be paid", 429: "Too many requests"}
+        if path == "/internal/checkout/orders":
+            errors.update({400: "Check the order quantities and total",
+                           409: "An item is out of stock or the quantity changed"})
+        if path.startswith("/internal/admin/"):
+            errors.update({400: "Check the product fields and category",
+                           409: "This product changed. Reload the catalog before editing again."})
         raise HTTPException(code if code in errors else 502, errors.get(code, "Platform service error")) from exc
     except (httpx.HTTPError, ValidationError) as exc:
         raise HTTPException(502, "Platform service unavailable") from exc

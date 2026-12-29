@@ -1,8 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients import platform
+from app.db import get_db
+from app.models import Payment, PaymentStatus
 from app.schemas.store import Cart, Login, Order, Product, Profile, Token
 from app.services.auth import User
 
@@ -21,7 +25,9 @@ async def products() -> list[Product]:
 
 @router.get("/customers/me")
 async def customer(user: User) -> Profile:
-    return await platform.profile(user)
+    profile = await platform.profile(user)
+    profile.isAdmin = "ADMIN" in user.roles
+    return profile
 
 
 @router.post("/orders", status_code=201)
@@ -31,5 +37,13 @@ async def create_order(body: Cart, user: User) -> Order:
 
 
 @router.get("/orders/{order_id}")
-async def get_order(order_id: UUID, user: User) -> Order:
-    return await platform.order(user.id, order_id)
+async def get_order(order_id: UUID, user: User, db: AsyncSession = Depends(get_db)) -> Order:
+    order = await platform.order(user.id, order_id)
+    # A refresh can happen between provider creation and saving the payment
+    # URL, or after payment while delivery of the receipt is still pending.
+    if order.status == "PENDING":
+        order.active_payment_id = await db.scalar(select(Payment.id).where(
+            Payment.order_id == order.id, Payment.customer_id == user.id,
+            Payment.status.in_([PaymentStatus.pending, PaymentStatus.paid]),
+        ))
+    return order

@@ -1,6 +1,6 @@
 # Fieldnotes checkout
 
-This repository runs the React shop, one FastAPI Payment service, and four Spring Boot services together. The existing IAM, Customer and Order projects remain in the Gradle composite. The new Product service reads MongoDB product documents. The shop uses USD.
+This repository runs the React shop, one FastAPI Payment service, and four Spring Boot services together. The existing IAM, Customer and Order projects remain in the Gradle composite. The Product service reads a PostgreSQL catalog. Customer profiles use MongoDB. The shop uses USD. Work in [microservices/payment-service](microservices/payment-service) for both the API and the website. The standalone FastAPI project does not need to be running.
 
 ## Start the local stack
 
@@ -8,11 +8,15 @@ Install JDK 25 and Docker Desktop with Linux containers. Use PowerShell at the r
 
 ```powershell
 .\gradlew.bat :microservices:order-service:order-service-main:bootJar :microservices:customer-service:customer-service-main:bootJar :microservices:iam-service:iam-main:bootJar :microservices:product-service:bootJar
-Copy-Item .env.example .env.checkout
-Copy-Item microservices/payment-service/.env.example microservices/payment-service/.env
+if (!(Test-Path .env.checkout)) { Copy-Item .env.example .env.checkout }
+if (!(Test-Path microservices/payment-service/.env)) { Copy-Item microservices/payment-service/.env.example microservices/payment-service/.env }
 ```
 
 Copy the example files only on first setup. The root `.env.checkout` keeps this stack separate from the existing Java `.env`. Set `CHECKOUT_DB_PASSWORD` and `CHECKOUT_SECRET` to two different random hex strings. For each value run `[guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")`. Keep the database password stable while using the same volume.
+
+**New checkout installs** can leave the three `PRODUCT_DATABASE_*` lines as supplied. On a fresh volume, Compose creates [a small catalog](deployment/checkout/catalog.sql) in its private `ecom_db`. Use the tote for Stripe tests and the $0.01 item for KHQR. An older checkout volume with no `ecom_db` can be initialized once with `Get-Content -Raw deployment/checkout/catalog.sql | docker compose --env-file .env.checkout exec -T postgres psql -U iteuser -d postgres` after starting PostgreSQL. Never run the seed script against an existing catalog.
+
+**Existing e-commerce installs** can keep using their own database. Set `PRODUCT_DATABASE_URL=r2dbc:postgresql://host.docker.internal:5433/ecom_db` and supply its own `PRODUCT_DATABASE_USER` and `PRODUCT_DATABASE_PASSWORD` in `.env.checkout`. This is also the fallback address for older configurations without a URL. Start that database first. The catalog needs SELECT on `public.product_tbl` and `public.category_tbl`. To manage products, also grant INSERT and UPDATE on `public.product_tbl` and USAGE on its ID sequence. The seed script only runs inside the checkout PostgreSQL container.
 
 In `microservices/payment-service/.env` fill in the Bakong account, registered email, token, merchant name, city and API URL for the same environment. Use your test account for development. Set the Stripe test secret key, publishable key and webhook signing secret. Keep the private files out of source control. Compose overrides database and service URLs. The browser receives the publishable key and its session-specific client secret only.
 
@@ -23,39 +27,50 @@ stripe listen --events checkout.session.completed,checkout.session.expired,check
 ```
 
 ```powershell
-docker compose --env-file .env.checkout up -d --build
+docker compose --env-file .env.checkout up -d --build --wait --wait-timeout 240
 docker compose --env-file .env.checkout ps
 docker compose --env-file .env.checkout logs --tail 30 iam customer product order api
 ```
 
-Wait for the Spring applications to finish starting. Open [the shop](http://localhost:5173) and [FastAPI docs](http://localhost:8000/docs). Use the local IAM seed account `user` with the development password in [InitCore.java](microservices/iam-service/iam-main/src/main/java/kh/edu/istad/platform/iam/init/InitCore.java). This is a development stack with seeded accounts. Only the shop and FastAPI bind to host loopback. Do not expose the seed accounts or service ports publicly.
+Compose waits for [readiness](http://localhost:8000/ready) before starting the shop. This checks PostgreSQL, IAM's signing keys and the Spring health endpoints. It makes no payment provider requests. Open [the shop](http://localhost:5173) and [FastAPI docs](http://localhost:8000/docs). Use the local IAM seed account `user` with the development password in [InitCore.java](microservices/iam-service/iam-main/src/main/java/kh/edu/istad/platform/iam/init/InitCore.java). This is a development stack with seeded accounts. Only the shop and FastAPI bind to host loopback. Do not expose the seed accounts or service ports publicly.
 
-Choose **Sign in**, **Add to bag**, **Place order**, a payment method, and **Continue to payment**. Use the tote for card tests and the one-cent bottle for KHQR. The receipt shows the order number, items and paid total. **Payments** reopens your last 20 attempts. A refreshed Stripe checkout waits for confirmation. Cancel it to close the open session and choose another method on the same order. An active bank QR stays reserved until the bank confirms its outcome.
+Choose **Sign in**, **Add to bag**, **Place order**, a payment method, and **Continue to payment**. Only items with positive available stock can be added to the bag. The receipt shows the order number, items and paid total. **Payments** reopens your last 20 attempts. A refreshed Stripe checkout waits for confirmation. Cancel it to close the open session and choose another method on the same order. An active bank QR stays reserved until the bank confirms its outcome.
 
 After changing credentials, run `docker compose --env-file .env.checkout up -d --force-recreate api`. Stop with `docker compose --env-file .env.checkout down`. Data stays in the project-specific volumes. Compose initializes fresh databases using [the existing PostgreSQL scripts](deployment/postgres/init_db). The API uses `checkout_payments` and `checkout_bakong_checks`, leaving previous standalone tables alone.
 
 ## Products and services
 
-Edit [products.json](microservices/product-service/src/main/resources/products.json) before first startup. Product seeds the empty `db_product.products` collection. To add an item later, run `docker compose --env-file .env.checkout exec mongo mongosh db_product` and insert a document like this one. Use a unique UUID string for `_id`, a positive USD Decimal128 price with up to two decimals and a SKU matching an illustration.
+The Product service reads product_tbl and category_tbl on each request. The shop uses the stored name, description, price, category, thumbnail and available quantity. Set PRODUCT_IMAGE_BASE_URL to the public HTTPS folder for relative filenames. Without a usable image the card displays a missing-photo message.
 
-```javascript
-db.products.insertOne({
-  _id: "10000000-0000-4000-8000-000000000004",
-  sku: "tote", name: "Market Tote", price: NumberDecimal("18.50"),
-  category: "Bags", color: "sage", detail: "Cotton canvas, 12L"
-})
+Sign in as the local `admin` account using the development password in [InitCore.java](microservices/iam-service/iam-main/src/main/java/kh/edu/istad/platform/iam/init/InitCore.java). Open [Manage products](http://localhost:5173/#admin) to search by name or SKU, filter by category and stock, and add or edit products. Saves update the connected ecom_db immediately. If another editor has changed a product, close the editor, refresh the catalog and review the new values before saving again.
+
+Use a name, a positive USD price and a nonnegative stock count. Clear **Allow purchases when in stock** to pause a product. A paused product stays visible in the shop as out of stock. Null, zero and negative stock also prevent purchases. Deleted rows are excluded. **View shop** refreshes prices and availability. Order checks quantity and price again before saving. It does not reserve or decrement inventory. Each integer product ID maps to a stable checkout UUID. Previously placed orders keep their original names and prices.
+
+Upload still JPEG, PNG or WebP files up to 5 MB and 16 megapixels. FastAPI converts them to WebP and serves them publicly under `/api/product-images/`. Compose stores uploads in the `product-images` volume. Back up this volume with the catalog. Removing a photo detaches it from the product but leaves the file in storage.
+
+The API checks the IAM `ADMIN` role for `GET /api/admin/categories`, `GET /api/admin/products`, `POST /api/admin/products` and `PUT /api/admin/products/{id}`. Send writes as multipart form data with a JSON `data` field and optional `photo` file. Include the latest `revision` when updating. A stale revision returns HTTP 409.
+
+### Add a product through the API docs
+
+1. Open [Swagger UI](http://localhost:8000/docs), expand `POST /api/auth/login` and choose **Try it out**. Submit the local admin username and password.
+2. Copy the returned `accessToken`. Click **Authorize**, paste the token without a Bearer prefix and confirm.
+3. Open `POST /api/admin/products`, choose **Try it out** and paste the JSON below into **data**. Optionally select a **photo**. Leave **Send empty value** unchecked for an omitted photo.
+4. Choose **Execute**. A successful write returns HTTP 201 with the product UUID. Run `GET /api/products` or reload the shop to see the item.
+
+```json
+{"name":"Canvas tote","detail":"Cotton, 18 L","price":"12.50","quantity":5,"available":true}
 ```
 
 | Service | Internal address | Responsibility |
 | --- | --- | --- |
 | IAM | iam:9000 | REST login and RSA signing keys at `/oauth2/jwks` |
-| Product | product:9093 | `GET /api/products` and `GET /api/products/{id}` |
+| Product | product:9093 | Reads the public catalog and handles internal catalog edits under `/internal/admin` |
 | Customer | customer:9091 | Loads a MongoDB customer by IAM subject UUID and provisions an active profile on first use. Existing profiles with unrelated UUIDs remain separate. |
 | Order | order:9092 | Looks up product prices, stores line snapshots and the total in one transaction, and accepts an idempotent paid receipt |
 | Payment | api:8000 | Verifies IAM JWTs and ownership, coordinates checkout, stores each attempt and delivers confirmed payments |
-| Website | web:80 | React storefront and Stripe components |
+| Website | web:80 | React storefront, catalog editor and Stripe components |
 
-To use already running Spring applications, run the same updated jars locally. Set the same `CHECKOUT_SECRET` in Customer, Order and FastAPI. Configure `PRODUCT_URL` for Order, `CUSTOMER_MONGODB_URI` for Customer and `PRODUCT_MONGODB_URI` for Product. Set the normal Spring datasource, R2DBC and Liquibase connection properties to your databases. Order's original Liquibase scripts expect the PostgreSQL role `iteuser`. Set `IAM_URL`, `IAM_ISSUER`, `CUSTOMER_URL`, `PRODUCT_URL`, `ORDER_URL` and `DATABASE_URL` in the payment environment. The issuer must match IAM's `OAUTH2_ISSUER`. With Python 3.13 and Node 22 or later, run the following in separate terminals.
+To use already running Spring applications, run the same updated jars locally. Set the same `CHECKOUT_SECRET` in Customer, Order, Product and FastAPI. Configure `PRODUCT_URL` for Order, `CUSTOMER_MONGODB_URI` for Customer and the PRODUCT_DATABASE_URL, PRODUCT_DATABASE_USER and PRODUCT_DATABASE_PASSWORD environment variables for Product. Set the normal Spring datasource, R2DBC and Liquibase connection properties to your databases. Order's original Liquibase scripts expect the PostgreSQL role `iteuser`. Set `IAM_URL`, `IAM_ISSUER`, `CUSTOMER_URL`, `PRODUCT_URL`, `ORDER_URL` and `DATABASE_URL` in the payment environment. The issuer must match IAM's `OAUTH2_ISSUER`. With Python 3.13 and Node 22 or later, run the following in separate terminals.
 
 ```powershell
 Set-Location microservices/payment-service
@@ -81,7 +96,9 @@ $login = Invoke-RestMethod "$api/auth/login" -Method Post -ContentType applicati
 $headers = @{Authorization="Bearer $($login.accessToken)"}
 $products = Invoke-RestMethod "$api/products"
 Invoke-RestMethod "$api/customers/me" -Headers $headers
-$cart = @{items=@(@{id=$products[0].id;quantity=1})} | ConvertTo-Json -Depth 4
+$item = $products | Where-Object { $_.quantity -gt 0 } | Select-Object -First 1
+if (!$item) { throw "There are no in-stock products." }
+$cart = @{items=@(@{id=$item.id;quantity=1})} | ConvertTo-Json -Depth 4
 $order = Invoke-RestMethod "$api/orders" -Method Post -Headers $headers -ContentType application/json -Body $cart
 $body = @{order_id=$order.id; method='BAKONG'} | ConvertTo-Json
 # For Stripe use the following body instead.
@@ -97,7 +114,7 @@ Invoke-RestMethod "$api/orders/$($order.id)" -Headers $headers
 Invoke-RestMethod "$api/payments" -Headers $headers
 ```
 
-The API rejects browser-supplied owner, amount and currency fields. Payment status values on the wire are `pending`, `paid`, `failed` and `expired`. Spring orders use uppercase states. Missing credentials return 401, another customer's payment returns 404, a second active or paid attempt returns 409, an unavailable QR returns 410 and invalid input returns 422. The optional `POST /api/payments/{id}/stripe/expire` checks the provider before releasing a pending session.
+The API rejects browser-supplied owner, amount and currency fields. Payment status values on the wire are `pending`, `paid`, `failed` and `expired`. Spring orders use uppercase states. An order link can resume an existing payment using `active_payment_id` while Order is pending. Once Order confirms, `payment_id` identifies the settled payment. Missing credentials return 401, another customer's payment returns 404, a second active or paid attempt returns 409, an unavailable QR returns 410 and invalid input returns 422. The optional `POST /api/payments/{id}/stripe/expire` checks the provider before releasing a pending session.
 
 ## Confirmation and retries
 
@@ -120,6 +137,10 @@ Checkout Sessions use `2026-03-25.dahlia` by default.
 
 ## Verification
 
+The December 29, 2026 local run passed the Product tests, 25 FastAPI tests and 11 browser tests. Chrome completed Stripe sandbox payments with a successful card and a 3D Secure challenge. The declined card stayed unpaid and could be cancelled. Signed events reached FastAPI, the successful orders showed `PAID` in Spring, and a second payment request returned HTTP 409.
+
+KHQR generation produced PNGs and matching MD5 identifiers using the configured test merchant. The automated bank confirmation and expiry tests used simulated responses. The Bakong SIT account check returned HTTP 503. Live bank acceptance remains unverified.
+
 Run from the repository root with the stack running. The API tests use disposable PostgreSQL schemas, mocked provider responses and signed webhook payloads.
 
 ```powershell
@@ -133,4 +154,4 @@ npx playwright test
 
 To enable the real Stripe sandbox tests, set `$env:STRIPE_TEST='1'`, `$env:STORE_USERNAME='user'` and `$env:STORE_PASSWORD=Read-Host -MaskInput 'IAM password'` before running Playwright. Use test keys and a running Stripe CLI listener. The suite checks the four interfaces, a successful card, a decline and a 3D Secure challenge. See [Stripe test cards](https://docs.stripe.com/testing). Use a future expiry and any three-digit CVC.
 
-For real-bank acceptance, configure a production merchant account and token, generate a one-cent bottle order, check the amount and payee in your bank app, and authorize the transfer yourself. Verify the matching transaction reference and the PAID receipt. A generated or decoded QR alone does not verify a transfer.
+For real-bank acceptance, configure a production merchant account and token, select a low-value in-stock item, check the amount and payee in your bank app, and authorize the transfer yourself. Verify the matching transaction reference and the PAID receipt. A generated or decoded QR alone does not verify a transfer.

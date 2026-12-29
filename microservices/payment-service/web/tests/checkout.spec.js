@@ -8,7 +8,7 @@ async function begin(page, mode) {
   await page.locator("#username").fill(process.env.STORE_USERNAME || "user");
   await page.locator("#password").fill(process.env.STORE_PASSWORD || "mock");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByText("Add to bag").first().click();
+  await page.getByRole("button", { name: /Add to bag/, disabled: false }).first().click();
   await page.getByRole("button", { name: "Place order" }).click();
   if (mode !== "bakong") {
     await page.getByRole("button", { name: /Stripe/ }).click();
@@ -30,7 +30,7 @@ async function begin(page, mode) {
 }
 
 test("sign in, order by product ID, renew KHQR and wait for Spring confirmation", async ({ page }) => {
-  const product = { id: "p1", sku: "tote", name: "Tote", price: "28.00", color: "sand" };
+  const product = { id: "p1", sku: "tote", name: "Tote", price: "28.00", quantity: 2 };
   const order = { id: "order", total_amount: "28.00", status: "PENDING", items: [{ ...product, quantity: 1 }] };
   let status = "pending";
   let attempt = 0;
@@ -49,7 +49,8 @@ test("sign in, order by product ID, renew KHQR and wait for Spring confirmation"
       expect(req.postDataJSON()).toEqual({ items: [{ id: "p1", quantity: 1 }] });
       return route.fulfill({ status: 201, json: order });
     }
-    if (path === "/api/orders/order") return route.fulfill({ json: order });
+    if (path === "/api/orders/order") return route.fulfill({ json: { ...order, active_payment_id: String(attempt) } });
+    if (path.endsWith("/qr")) return route.fulfill({ json: { qr_image: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" } });
     if (path === "/api/payments") {
       expect(req.postDataJSON().order_id).toBe(order.id);
       status = "pending";
@@ -63,6 +64,9 @@ test("sign in, order by product ID, renew KHQR and wait for Spring confirmation"
   await begin(page, "bakong");
   await expect(page.getByAltText("Bakong payment QR code")).toBeVisible();
   await expect(page.getByText("QR valid for")).toBeVisible();
+  await page.goto("/?order_id=order", { waitUntil: "domcontentloaded" });
+  await expect(page.getByAltText("Bakong payment QR code")).toBeVisible();
+  expect(attempt).toBe(1);
   status = "expired";
   await page.getByText(/Check payment/).click();
   await page.getByText("Create a new QR").click();
@@ -83,19 +87,28 @@ test("sign in, order by product ID, renew KHQR and wait for Spring confirmation"
 for (const mode of ["elements", "form", "embedded_page", "hosted_page"]) {
   test("Stripe test checkout renders " + mode, async ({ page }) => {
     test.skip(process.env.STRIPE_TEST !== "1", "Requires a configured test stack");
+    const creation = page.waitForRequest(r => r.url().endsWith("/api/payments") && r.method() === "POST");
     const session = await begin(page, mode);
     expect(session.publishable_key.startsWith("pk_test_")).toBe(true);
-    if (mode === "hosted_page") {
-      await page.waitForURL("https://checkout.stripe.com/**");
-    } else {
-      await expect(page.locator("#bag iframe").first()).toBeAttached({timeout: 30000});
-    }
-    await expect.poll(async () => {
-      for (const frame of page.frames()) {
-        if (await frame.locator("input:visible").first().isVisible().catch(() => false)) return true;
+    const request = await creation;
+    try {
+      if (mode === "hosted_page") {
+        await page.waitForURL("https://checkout.stripe.com/**");
+      } else {
+        await expect(page.locator("#bag iframe").first()).toBeAttached({timeout: 30000});
       }
-      return false;
-    }, { timeout: 40000 }).toBe(true);
+      await expect.poll(async () => {
+        for (const frame of page.frames()) {
+          if (await frame.locator("input:visible").first().isVisible().catch(() => false)) return true;
+        }
+        return false;
+      }, { timeout: 40000 }).toBe(true);
+    } finally {
+      const close = await page.request.post(request.url() + "/" + session.payment.id + "/stripe/expire", {
+        headers: { Authorization: await request.headerValue("authorization") },
+      });
+      expect(close.status()).toBe(200);
+    }
   });
 }
 

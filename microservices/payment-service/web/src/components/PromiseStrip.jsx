@@ -14,7 +14,7 @@ const promises = [
 
 export default function PromiseStrip() {
   return (
-    <section className="my-12 grid grid-cols-3 border-y border-line py-5 max-sm:my-8 max-sm:py-3">
+    <section className="promises my-12 grid grid-cols-3 border-y border-line py-5 max-sm:my-8 max-sm:py-3">
       {promises.map((promise) => (
         <div
           className="grid grid-cols-[31px_1fr] content-center gap-x-2 border-r border-line px-5 last:border-0 first:pl-1 max-sm:grid-cols-[22px_1fr] max-sm:gap-x-1 max-sm:px-2"

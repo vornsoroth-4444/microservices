@@ -20,7 +20,7 @@ def current_user(credentials: Annotated[HTTPAuthorizationCredentials, Depends(HT
         # IAM REST login tokens have a UUID sub, username and jti, and no aud.
         claims = jwt.decode(token, key.key, algorithms=["RS256"], issuer=settings.iam_issuer,
                             options={"require": ["exp", "iat", "iss", "sub", "jti", "preferred_username"]})
-        return Identity(id=claims["sub"], username=claims["preferred_username"],
+        return Identity(id=claims["sub"], username=claims["preferred_username"], roles=claims.get("roles", []),
                         name=claims.get("name") or claims["preferred_username"], email=claims.get("email", ""))
     except jwt.exceptions.PyJWKClientConnectionError as exc:
         raise HTTPException(503, "IAM verification unavailable") from exc
@@ -29,3 +29,11 @@ def current_user(credentials: Annotated[HTTPAuthorizationCredentials, Depends(HT
 
 
 User = Annotated[Identity, Depends(current_user)]
+
+def require_admin(user: User) -> Identity:
+    if "ADMIN" not in user.roles:
+        raise HTTPException(403, "Administrator access required")
+    return user
+
+
+Admin = Annotated[Identity, Depends(require_admin)]

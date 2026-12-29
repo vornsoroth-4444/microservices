@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadStripe } from "@stripe/stripe-js";
+import AdminCatalog from "./components/AdminCatalog";
 import CartPanel from "./components/CartPanel";
-import Hero from "./components/Hero";
+import Session from "./components/Session";
 import ProductCard from "./components/ProductCard";
 import PromiseStrip from "./components/PromiseStrip";
 import SiteFooter from "./components/SiteFooter";
@@ -9,8 +10,18 @@ import SiteHeader from "./components/SiteHeader";
 import { apiRequest } from "./lib/api";
 
 export default function App() {
+  return (
+    <Session>
+      {(customer, logout) => <Shop customer={customer} onLogout={logout} />}
+    </Session>
+  );
+}
+
+function Shop({ customer, onLogout }) {
+  const [adminOpen, setAdminOpen] = useState(() => customer.isAdmin && location.hash === "#admin");
   const [products, setProducts] = useState([]);
-  const [customer, setCustomer] = useState(null);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [catalogError, setCatalogError] = useState("");
   const [cart, setCart] = useState([]);
   const [method, setMethod] = useState("bakong");
   const [mode, setMode] = useState("elements");
@@ -21,44 +32,67 @@ export default function App() {
   const [busy, setBusy] = useState(true);
   const active = payment?.payment;
   const cartLines = order
-    ? order.items.map(item => ({ ...item, price: Number(item.price), color: products.find(p => p.id === item.id)?.color }))
-    : products.map(p => ({ ...p, quantity: cart.filter(id => id === p.id).length })).filter(p => p.quantity);
+    ? order.items.map(item => ({ ...item, price: Number(item.price), imageUrl: products.find(p => p.id === item.id)?.imageUrl }))
+    : products.map(p => ({ ...p, stock: p.quantity, quantity: cart.filter(id => id === p.id).length })).filter(p => p.quantity);
   const total = order ? Number(order.total_amount)
     : cartLines.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0) / 100;
   const stripePromise = useMemo(() => payment?.publishable_key
     ? loadStripe(payment.publishable_key) : null, [payment?.publishable_key]);
 
   useEffect(() => {
-    const signOut = () => {
-      setCustomer(null);
-      setOrder(null);
-      setPayment(null);
-      setCart([]);
-    };
-    window.addEventListener("session-ended", signOut);
-    async function load() {
-      const list = await apiRequest("/api/products");
-      setProducts(list.map(p => ({ ...p, price: Number(p.price) })));
-      if (sessionStorage.getItem("accessToken")) await restore();
+    function navigate() {
+      setAdminOpen(customer.isAdmin && location.hash === "#admin");
     }
-    load().catch(e => setError(e.message)).finally(() => setBusy(false));
-    return () => window.removeEventListener("session-ended", signOut);
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, [customer.isAdmin]);
+
+  useEffect(() => {
+    document.title = (adminOpen ? "Manage products" : "Shop") + " | Fieldnotes";
+    if (adminOpen) return;
+    let cancelled = false;
+    setLoadingProducts(true);
+    setCatalogError("");
+    setProducts([]);
+    apiRequest("/api/products").then(list => {
+      if (cancelled) return;
+      setProducts(list.map(p => ({ ...p, price: Number(p.price) })));
+      // Stock may have changed in the editor. Placed orders keep their snapshots.
+      setCart(current => {
+        const remaining = new Map(list.map(p => [p.id, p.quantity]));
+        return current.filter(id => {
+          if (!remaining.get(id)) return false;
+          remaining.set(id, remaining.get(id) - 1);
+          return true;
+        });
+      });
+    }).catch(cause => { if (!cancelled) setCatalogError(cause.message); })
+      .finally(() => { if (!cancelled) setLoadingProducts(false); });
+    return () => { cancelled = true; };
+  }, [adminOpen]);
+
+  useEffect(() => {
+    restore().catch(cause => setError(cause.message)).finally(() => setBusy(false));
   }, []);
 
   async function restore() {
-    const profile = await apiRequest("/api/customers/me");
-    setCustomer(profile);
     const params = new URLSearchParams(location.search);
     const id = params.get("payment_id");
-    const result = id ? await apiRequest("/api/payments/" + encodeURIComponent(id)) : null;
+    let result = id ? await apiRequest("/api/payments/" + encodeURIComponent(id)) : null;
     const orderId = result?.order_id || params.get("order_id");
     if (!orderId) return;
     const saved = await apiRequest("/api/orders/" + encodeURIComponent(orderId));
+    // A stale bookmark may point to an expired attempt on this same order.
+    const currentId = saved.payment_id || saved.active_payment_id;
+    if (currentId && currentId !== id) {
+      result = await apiRequest("/api/payments/" + currentId);
+      history.replaceState(null, "", "/?payment_id=" + currentId);
+    }
     setOrder(saved);
     if (!result) return;
     setMethod(result.method);
     setPayment({ payment: result });
-    if (result.method === "stripe" && params.has("cancelled") && result.status === "pending") {
+    if (result.id === id && result.method === "stripe" && params.has("cancelled") && result.status === "pending") {
       await changeMethod(result);
     } else if (result.method === "bakong" && result.status === "pending" && Date.parse(result.expires_at) > Date.now()) {
       const qr = await apiRequest("/api/payments/" + result.id + "/qr");
@@ -66,25 +100,9 @@ export default function App() {
     }
   }
 
-  async function login(event) {
-    event.preventDefault();
-    const credentials = Object.fromEntries(new FormData(event.currentTarget));
-    setBusy(true);
-    setError("");
-    try {
-      const response = await apiRequest("/api/auth/login", credentials);
-      sessionStorage.setItem("accessToken", response.accessToken);
-      await restore();
-    } catch (cause) {
-      setError(cause.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   useEffect(() => {
-    if (order) document.getElementById("bag")?.scrollIntoView();
-  }, [order?.id, active?.id, active?.status]);
+    if (order) document.getElementById("shop")?.scrollIntoView();
+  }, [order?.id, order?.status]);
 
   useEffect(() => {
     if (active?.status !== "paid" || order?.status === "PAID") return;
@@ -169,12 +187,13 @@ export default function App() {
     setPayment(null);
     setCart([]);
     setError("");
-    document.getElementById("shop")?.scrollIntoView();
+    window.scrollTo(0, 0);
   }
 
   function addToCart(product) {
     if (order?.status === "PAID") startNewOrder();
-    setCart(current => current.filter(id => id === product.id).length >= 99
+    const stock = products.find(p => p.id === product.id)?.quantity ?? 0;
+    setCart(current => current.filter(id => id === product.id).length >= Math.min(stock, 99)
       ? current : [...current, product.id]);
   }
 
@@ -206,53 +225,41 @@ export default function App() {
     }
   }
 
+  if (adminOpen) return <AdminCatalog customer={customer} onLogout={onLogout} />;
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
-      <SiteHeader bagCount={cart.length} customer={customer} onLogout={() => { sessionStorage.removeItem("accessToken"); location.assign("/"); }} />
-      <main
-        id="top"
-        className="mx-auto max-w-[1240px] px-9 max-lg:px-6 max-sm:px-4"
-      >
-        <Hero />
-        <div
-          id="shop"
-          className="mt-12 mb-5 flex items-end justify-between max-sm:mt-9"
-        >
+      <SiteHeader bagCount={cart.length} customer={customer} onLogout={onLogout} order={order} />
+      <main id="top" className={order ? "store checkout" : "store"}>
+        <div id="shop" className="store-heading">
           <div>
-            <span className="mb-2 block text-[9px] font-bold tracking-[.16em] text-[#72776b]">
-              THE EVERYDAY EDIT / 01
-            </span>
-            <h2 className="m-0 font-display text-[28px] max-sm:text-2xl">
-              Good things, well made.
-            </h2>
+            <span className="eyebrow">{order ? "Order " + order.id.slice(0, 8).toUpperCase() : "Fieldnotes supply co."}</span>
+            <h1>{order ? (order.status === "PAID" ? "Your receipt" : "Checkout") : <>Shop <em>products.</em></>}</h1>
           </div>
-          <span className="pb-1 text-[10px] text-[#88887e] max-sm:text-[8px]">
-            {products.length} considered essentials
-          </span>
+          {!order && <p>{products.length} {products.length === 1 ? "item" : "items"}</p>}
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-[34px] max-lg:grid-cols-[minmax(0,1fr)_335px] max-lg:gap-[22px] max-[780px]:grid-cols-[minmax(0,1fr)_320px] max-sm:grid-cols-1 max-sm:gap-6">
-          <section
-            aria-label="Products"
-            className="grid grid-cols-3 gap-[15px] max-lg:gap-2.5 max-[780px]:grid-cols-2 max-sm:grid-cols-2 max-sm:gap-x-2.5 max-sm:gap-y-4 max-sm:[&>article:last-child]:block"
-          >
-            {products.map((product, index) => (
+        <div className={order ? "checkout-layout" : "shop-layout"}>
+          {!order && <section aria-label="Products" className="collection">
+            {loadingProducts && <p role="status">Loading collection...</p>}
+            {!loadingProducts && !products.length && <p role={catalogError ? "alert" : undefined}>
+              {catalogError || "No products available."} <button className="underline" onClick={() => location.reload()}>Reload</button>
+            </p>}
+            {products.map(product => (
               <ProductCard
                 key={product.id}
                 product={product}
-                index={index}
                 count={cart.filter((item) => item === product.id).length}
-                disabled={busy || (!!order && order.status !== "PAID")}
+                disabled={busy}
                 onAdd={() => addToCart(product)}
               />
             ))}
-          </section>
+          </section>}
           <CartPanel
             busy={busy}
             cartLines={cartLines}
             cartCount={cartLines.reduce((sum, item) => sum + item.quantity, 0)}
             total={total}
             customer={customer}
-            onLogin={login}
             method={method}
             onMethodChange={(value) => {
               setMethod(value);

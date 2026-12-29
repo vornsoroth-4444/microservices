@@ -1,5 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
+
+import httpx
 from fastapi.responses import JSONResponse
 from app.clients.bakong import BakongError, QuotaExceeded
 from app.services.stripe_events import run_test_recovery
@@ -12,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.models import Base
+from app.routers.catalog import router as catalog_router
 from app.routers.store import router as store_router
 from app.services.settlement import run_settlements
 from app.routers.payments import router as payment_router
@@ -38,8 +41,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Payment Service", version="1.0.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_url], allow_credentials=True,
-                   allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["*"])
+                   allow_methods=["GET", "POST", "PUT", "OPTIONS"], allow_headers=["*"])
 app.include_router(store_router)
+app.include_router(catalog_router)
 app.include_router(payment_router)
 app.include_router(webhook_router)
 
@@ -60,4 +64,20 @@ async def health():
             await connection.execute(text("SELECT 1"))
     except (SQLAlchemyError, OSError, TimeoutError) as exc:
         raise HTTPException(503, "Database unavailable") from exc
+    return Health()
+
+
+@app.get("/ready", response_model=Health)
+async def ready():
+    """Wait for the checkout dependencies without using provider API quota."""
+    await health()
+    urls = [
+        settings.iam_url.rstrip("/") + "/oauth2/jwks",
+        *(base.rstrip("/") + "/actuator/health" for base in
+          (settings.product_url, settings.customer_url, settings.order_url)),
+    ]
+    async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
+        results = await asyncio.gather(*(client.get(url) for url in urls), return_exceptions=True)
+    if any(isinstance(result, Exception) or result.status_code != 200 for result in results):
+        raise HTTPException(503, "Waiting for checkout services")
     return Health()

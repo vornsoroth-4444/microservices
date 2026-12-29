@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     iam_url: str = "http://localhost:9000"
     iam_issuer: str = "http://localhost:9000"
     customer_url: str = "http://localhost:9091"
+    product_image_dir: str = "product-images"
     product_url: str = "http://localhost:9093"
     order_url: str = "http://localhost:9092"
     bakong_api_url: str = "https://api-bakong.nbc.gov.kh"

@@ -8,3 +8,4 @@ qrcode[pil]>=7.4,<9
 stripe>=17.2,<18
 python-multipart>=0.0.9
 PyJWT[crypto]>=2.12,<3
+Pillow>=11.3,<13
