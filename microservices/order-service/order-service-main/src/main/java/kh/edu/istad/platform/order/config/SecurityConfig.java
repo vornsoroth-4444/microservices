@@ -13,20 +13,22 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 public class SecurityConfig {
 
     @Bean
-    public SecurityWebFilterChain serverFilterChain(ServerHttpSecurity httpSecurity){
-        return httpSecurity
+    public SecurityWebFilterChain serviceFilterChain(ServerHttpSecurity http) {
+        return http
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers("/actuator/health/**").permitAll()
+                        .pathMatchers("/api/test/**").permitAll()
                         .anyExchange().authenticated()
                 )
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
-                // Make security context stateless(do not store in HTTP session)
-                .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                // Make security context stateless (do not store in HTTP session)
+                .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(Customizer.withDefaults())
                 )
                 .build();
     }
+
 }

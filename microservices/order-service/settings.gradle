@@ -28,5 +28,7 @@ include 'order-service-main'
 include 'order-service-domain:order-domain-core'
 include 'order-service-domain:order-application-service'
 include 'order-service-persistence'
+include 'order-service-restapi'
+include 'order-service-messaging'
 include 'order-service-client'
 

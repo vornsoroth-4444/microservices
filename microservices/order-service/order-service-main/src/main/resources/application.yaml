@@ -1,15 +1,17 @@
 server:
   port: 9092
-  forward-headers-strategy: framework
-
+  request:
+    header:
+      forwarded:
+        strategy: framework
 spring:
+  kafka:
+    bootstrap-servers: localhost:29092,localhost:29094,localhost:29096
   security:
     oauth2:
       resourceserver:
         jwt:
           issuer-uri: http://localhost:39000
-
-
   application:
     name: order-service
   profiles:
@@ -17,20 +19,18 @@ spring:
   config:
     import:
       - "optional:consul:"
-
   cloud:
     consul:
       config:
         enabled: true
         format: yaml
         watch:
-          enabled: true
+          enabled: false
       discovery:
         health-check-url: http://host.docker.internal:${server.port}/actuator/health
-        service-name: order-service
-        instance-id: ${spring.application.name}-${random.value}
         prefer-ip-address: true
-
+        service-name: ${spring.application.name}
+        instance-id: ${spring.application.name}-${random.value}
   r2dbc:
     url: r2dbc:postgresql://localhost:9543/db_order
     username: iteuser
@@ -46,9 +46,9 @@ spring:
 
 #  http:
 #    serviceclient:
-#        customer-service:
-#          connect-timeout:
-#            seconds: 5
-#          read-timeout:
-#            seconds: 10
-#          base-url: http://customer-service
+#      customer-service:
+#        connect-timeout:
+#          seconds: 10
+#        read-timeout:
+#          seconds: 10
+#        base-url: http://customer-service
