@@ -38,6 +38,36 @@ Choose **Sign in**, **Add to bag**, **Place order**, a payment method, and **Con
 
 After changing credentials, run `docker compose --env-file .env.checkout up -d --force-recreate api`. Stop with `docker compose --env-file .env.checkout down`. Data stays in the project-specific volumes. Compose initializes fresh databases using [the existing PostgreSQL scripts](deployment/postgres/init_db). The API uses `checkout_payments` and `checkout_bakong_checks`, leaving previous standalone tables alone.
 
+### Find the checkout payments in DataGrip or pgAdmin
+
+For the `ite-postgres` configuration below, connect to `127.0.0.1`, port `9543`, database `db_payment`, user `iteuser`. Use the password for that PostgreSQL server. Select the `public` schema and refresh **Tables** to see `checkout_payments`. The bundled PostgreSQL server remains internal to Compose for Spring services.
+
+### Connect payments to an existing PostgreSQL server
+
+The optional `PAYMENT_DATABASE_URL` in the root `.env.checkout` controls only the FastAPI container. When blank, FastAPI uses the bundled PostgreSQL server. For the existing `ite-postgres` container published on port 9543, start it first and set the following value using your URL-encoded password.
+
+```dotenv
+PAYMENT_DATABASE_URL=postgresql+asyncpg://iteuser:YOUR_URL_ENCODED_PASSWORD@host.docker.internal:9543/db_payment
+```
+
+Use `localhost` in place of `host.docker.internal` for DataGrip or for `DATABASE_URL` in `microservices/payment-service/.env` when running Python directly on Windows. Apply a connection change with `docker compose --env-file .env.checkout up -d --no-deps --force-recreate --wait api`. Changing the URL alone does not copy payment history. Before switching a populated installation, pause the API and migrate `checkout_payments`, `checkout_bakong_checks` and the daily counts in `bakong_daily_usage`. Spring Order continues to use its own database.
+
+View integrated payments in `db_payment` with this query. The standalone application's `payments` and `service_payments` tables stay separate.
+
+```sql
+SELECT id, order_id, amount, currency, method, status, transaction_reference, created_at
+FROM public.checkout_payments
+ORDER BY created_at DESC;
+```
+
+For the bundled server, you can inspect recent attempts directly in PowerShell without publishing another database port.
+
+```powershell
+docker compose --env-file .env.checkout exec -T postgres psql -U iteuser -d db_payment -c "SELECT id, order_id, amount, currency, status, synced, created_at FROM public.checkout_payments WHERE method='stripe' ORDER BY created_at DESC LIMIT 10"
+```
+
+Each checkout attempt has its own row. Match the first eight characters of `order_id` to the order number on the website. A cancelled Stripe session shows as `expired`. To retry, sign in with the same account, open **Payments**, select the order and choose **Choose payment method**. A settled payment shows `paid` and `synced = true` after the Order service acknowledges it.
+
 ## Products and services
 
 The Product service reads product_tbl and category_tbl on each request. The shop uses the stored name, description, price, category, thumbnail and available quantity. Set PRODUCT_IMAGE_BASE_URL to the public HTTPS folder for relative filenames. Without a usable image the card displays a missing-photo message.
@@ -152,6 +182,6 @@ $env:CHROME_CHANNEL='chrome'
 npx playwright test
 ```
 
-To enable the real Stripe sandbox tests, set `$env:STRIPE_TEST='1'`, `$env:STORE_USERNAME='user'` and `$env:STORE_PASSWORD=Read-Host -MaskInput 'IAM password'` before running Playwright. Use test keys and a running Stripe CLI listener. The suite checks the four interfaces, a successful card, a decline and a 3D Secure challenge. See [Stripe test cards](https://docs.stripe.com/testing). Use a future expiry and any three-digit CVC.
+To enable the real Stripe sandbox tests, set `$env:STRIPE_TEST='1'`, `$env:STORE_USERNAME='user'` and `$env:STORE_PASSWORD=Read-Host -MaskInput 'IAM password'` before running Playwright. Use test keys and a running Stripe CLI listener. The suite checks all four interfaces, success and decline in both Form and Elements, and a 3D Secure challenge in Elements. See [Stripe test cards](https://docs.stripe.com/testing). Use a future expiry and any three-digit CVC.
 
 For real-bank acceptance, configure a production merchant account and token, select a low-value in-stock item, check the amount and payee in your bank app, and authorize the transfer yourself. Verify the matching transaction reference and the PAID receipt. A generated or decoded QR alone does not verify a transfer.

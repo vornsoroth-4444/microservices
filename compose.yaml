@@ -95,10 +95,12 @@ services:
       start_interval: 4s
       retries: 4
     env_file: ./microservices/payment-service/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - product-images:/service/product-images
     environment:
-      DATABASE_URL: postgresql+asyncpg://iteuser:${CHECKOUT_DB_PASSWORD}@postgres:5432/db_payment
+      DATABASE_URL: ${PAYMENT_DATABASE_URL:-postgresql+asyncpg://iteuser:${CHECKOUT_DB_PASSWORD}@postgres:5432/db_payment}
       CHECKOUT_SECRET: ${CHECKOUT_SECRET}
       IAM_URL: http://iam:9000
       IAM_ISSUER: http://iam:9000

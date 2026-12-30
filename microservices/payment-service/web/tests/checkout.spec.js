@@ -127,31 +127,46 @@ async function visibleField(page, selector) {
   return field;
 }
 
-for (const [outcome, number] of [
-  ["success", "4242424242424242"],
-  ["decline", "4000000000000002"],
-  ["authentication", "4000002500003155"],
+for (const [mode, outcome, number] of [
+  ["form", "success", "4242424242424242"],
+  ["form", "decline", "4000000000000002"],
+  ["elements", "success", "4242424242424242"],
+  ["elements", "decline", "4000000000000002"],
+  ["elements", "authentication", "4000002500003155"],
 ]) {
-  test("Elements card " + outcome, async ({ page }) => {
+  test(mode + " card " + outcome, async ({ page }) => {
     test.skip(process.env.STRIPE_TEST !== "1", "Test keys only");
-    const session = await begin(page, "elements");
+    const session = await begin(page, mode);
     expect(session.publishable_key.startsWith("pk_test_")).toBe(true);
     const email = await visibleField(page, 'input[name=email]');
     await email.fill("checkout@example.org");
     await email.press("Tab");
-    const card = await visibleField(page, 'text="Card"');
-    const input = card.locator('xpath=ancestor::html').locator('input[name=number]');
-    await expect(async () => {
-      if (!(await input.isVisible())) await card.click({timeout: 3000});
-      await expect(input).toBeVisible({timeout: 3500});
-    }).toPass({timeout: 25000});
+    if (mode === "elements") {
+      const card = await visibleField(page, 'text="Card"');
+      const field = card.locator('xpath=ancestor::html').locator('input[name=number]');
+      await expect(async () => {
+        if (!(await field.isVisible())) await card.click({timeout: 3000});
+        await expect(field).toBeVisible({timeout: 3500});
+      }).toPass({timeout: 25000});
+    }
+    const input = await visibleField(page, 'input[name=number]');
     await input.fill(number);
     await (await visibleField(page, 'input[name=expiry]')).fill("1234");
     await (await visibleField(page, 'input[name=cvc]')).fill("123");
-    await (await visibleField(page, 'select[name=country]')).selectOption("KH");
-    await page.getByRole("button", {name: /Pay securely/}).click({timeout: 20000});
+    const country = await visibleField(page, 'select[name=country]');
+    await country.selectOption("KH");
+    if (mode === "form") {
+      await expect(page.locator('[data-form-complete]')).toHaveAttribute("data-form-complete", "true", {timeout: 15000});
+    }
+    const pay = mode === "form"
+      ? input.locator('xpath=ancestor::html').getByRole("button", { name: "Pay", exact: true })
+      : page.getByRole("button", {name: /Pay securely/});
+    await expect(pay).toBeEnabled({timeout: 20000});
+    if (mode === "form") await pay.press("Enter");
+    else await pay.click({timeout: 20000});
     if (outcome === "decline") {
-      await expect(page.locator("#bag")).toContainText(/declined/i, { timeout: 30000 });
+      const message = mode === "form" ? input.locator('xpath=ancestor::html') : page.locator("#bag");
+      await expect(message).toContainText(/declined/i, { timeout: 30000 });
       await page.getByText("Cancel Stripe checkout").click();
       await expect(page.getByText("Choose how to pay")).toBeVisible({ timeout: 15000 });
       return;
@@ -162,6 +177,7 @@ for (const [outcome, number] of [
       await challenge.press("Enter");
     }
     await expect(page.getByText("Order confirmed")).toBeVisible({ timeout: 50000 });
+    await expect(page.getByText(/Reference pi_/)).toBeVisible();
     await page.reload();
     await expect(page.getByText("Order confirmed")).toBeVisible();
   });

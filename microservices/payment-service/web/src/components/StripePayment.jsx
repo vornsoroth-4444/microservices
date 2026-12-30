@@ -9,8 +9,52 @@ import {
   ContactDetailsElement,
   PaymentElement,
   useCheckoutElements,
+  useCheckoutForm,
 } from "@stripe/react-stripe-js/checkout";
-import { useState } from "react";
+import { useRef, useState } from "react";
+
+function StripeCheckoutForm({ onDone }) {
+  const result = useCheckoutForm();
+  const confirming = useRef(false);
+  const [error, setError] = useState("");
+  const [complete, setComplete] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  // Stripe's built-in Pay button and express wallets both emit this event.
+  async function confirm(formConfirmEvent) {
+    if (result.type !== "success" || confirming.current) return;
+    confirming.current = true;
+    setError("");
+    try {
+      const confirmation = await result.checkout.confirm({ formConfirmEvent, redirect: "if_required" });
+      if (confirmation.type === "error") {
+        setError(confirmation.error.message || "Payment failed. Please try again.");
+        confirming.current = false;
+        return;
+      }
+    } catch (cause) {
+      confirming.current = false;
+      setError(cause.message || "Could not confirm payment. Please try again.");
+      return;
+    }
+    setSubmitted(true);
+    onDone();
+  }
+
+  if (result.type === "loading") return <p role="status">Preparing secure checkout…</p>;
+  if (result.type === "error") return <p role="alert">{result.error.message}</p>;
+  if (submitted) return <PendingStripePayment />;
+  return (
+    <div data-form-complete={complete}>
+      <CheckoutForm
+        onChange={event => setComplete(event.complete)}
+        onConfirm={confirm}
+        onLoadError={({ error }) => setError(error.message)}
+      />
+      {error && <p className="mt-3 text-red-700" role="alert">{error}</p>}
+    </div>
+  );
+}
 
 function ElementsForm({ onDone }) {
   const result = useCheckoutElements();
@@ -95,7 +139,7 @@ export default function StripePayment({
             stripe={stripePromise}
             options={{ clientSecret: payment.client_secret }}
           >
-            <CheckoutForm />
+            <StripeCheckoutForm onDone={onDone} />
           </CheckoutFormProvider>
         </div>
       ) : (
