@@ -308,6 +308,12 @@ function PaymentOption({ selected, icon, title, detail, brands, onClick }) {
 }
 
 function BakongPayment({ payment, seconds, onCheck, busy }) {
+  const currency = payment.payment.currency;
+  const amount = Number(payment.payment.amount).toLocaleString("en-US", {
+    minimumFractionDigits: currency === "KHR" ? 0 : 2,
+    maximumFractionDigits: currency === "KHR" ? 0 : 2,
+  });
+
   return (
     <div className="mt-3 border-t border-line pt-3">
       <div className="flex items-center justify-between text-[8px] font-bold tracking-[.14em] text-muted">
@@ -315,25 +321,33 @@ function BakongPayment({ payment, seconds, onCheck, busy }) {
         <span>SCAN & PAY</span>
       </div>
       {seconds > 0 && payment.qr_image ? <>
-      <p className="my-3 text-[10px] leading-relaxed text-muted">
-        Open your banking app and scan this code.
-      </p>
-      <div className="mx-auto mb-3 w-full max-w-[250px] aspect-square border border-line bg-white p-2">
-        <img
-          className="size-full object-contain"
-          src={payment.qr_image}
-          alt="Bakong payment QR code"
-        />
+      <div className="khqr-card" aria-label="KHQR payment card">
+        <header className="khqr-card-header"><span>KHQR</span></header>
+        <div className="khqr-card-body">
+          <div className="khqr-payment-details">
+            <span className="khqr-card-label">PAY TO</span>
+            <p className="khqr-merchant-name">{payment.merchant_name || "Merchant"}</p>
+            <div className="khqr-amount-line">
+              <strong>{amount}</strong>
+              <span>{currency}</span>
+            </div>
+          </div>
+          <div className="khqr-divider" />
+          <div className="khqr-code-area">
+            <div className="khqr-code-shell">
+              <img
+                className="khqr-code-image"
+                src={payment.qr_image}
+                alt={`Scan KHQR to pay ${amount} ${currency} to ${payment.merchant_name || "merchant"}`}
+              />
+            </div>
+            <span className="khqr-currency-mark" aria-hidden="true">
+              {currency === "KHR" ? "៛" : "$"}
+            </span>
+          </div>
+        </div>
       </div>
-      <div className="flex items-center justify-between border-t border-[#efeee8] py-2.5">
-        <span className="text-[7px] tracking-widest text-muted">
-          AMOUNT DUE
-        </span>
-        <strong className="text-[13px]">
-          {payment.payment.currency} {Number(payment.payment.amount).toFixed(2)}
-        </strong>
-      </div>
-      <div className="flex items-center justify-center gap-1.5 py-1 text-[9px] text-muted">
+      <div className="khqr-countdown flex items-center gap-1.5 py-1 text-[9px] text-muted" role="timer" aria-live="off">
         <span className="text-base">◷</span>
         <span>QR valid for</span>
         <strong className="tabular-nums text-[#485744]">

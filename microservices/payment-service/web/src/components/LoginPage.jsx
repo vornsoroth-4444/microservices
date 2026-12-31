@@ -1,9 +1,28 @@
 import { useState } from "react";
 import Brand from "./Brand";
 
+const IAM_ORIGIN = import.meta.env.VITE_IAM_URL || `${window.location.protocol}//${window.location.hostname}:9000`;
+
 export default function LoginPage({ busy, error, onLogin }) {
   const [show, setShow] = useState(false);
   const [savedName] = useState(() => localStorage.getItem("fieldnotes.username") || "");
+  const [socialError, setSocialError] = useState("");
+
+  function beginSocialLogin(provider) {
+    const iam = new URL(IAM_ORIGIN, window.location.origin);
+    if (iam.hostname !== window.location.hostname || iam.protocol !== window.location.protocol) {
+      setSocialError("Open the shop and IAM with the same host and protocol to continue.");
+      return;
+    }
+
+    setSocialError("");
+    document.cookie = `iam_auth_origin=${window.location.origin}; Path=/; Max-Age=600; SameSite=Lax${
+      window.location.protocol === "https:" ? "; Secure" : ""
+    }`;
+
+    const prompt = provider === "google" ? "?prompt=select_account" : "?prompt=consent";
+    window.location.assign(`${iam.origin}/oauth2/authorization/${provider}${prompt}`);
+  }
 
   return (
     <main className="entry">
@@ -53,6 +72,21 @@ export default function LoginPage({ busy, error, onLogin }) {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
             </button>
           </form>
+          <section className="social-signin" aria-label="Social sign in">
+            <div className="social-divider"><span>or continue with</span></div>
+            <div className="social-provider-grid">
+              <button type="button" className="social-provider" disabled={busy} onClick={() => beginSocialLogin("google")}>
+                <span className="social-provider-mark google">G</span>
+                Google
+              </button>
+              <button type="button" className="social-provider" disabled={busy} onClick={() => beginSocialLogin("github")}>
+                <span className="social-provider-mark github">GH</span>
+                GitHub
+              </button>
+            </div>
+            {socialError && <p className="social-signin-error" role="alert">{socialError}</p>}
+            <p>Sign-in is handled by ISTAD IAM.</p>
+          </section>
         </div>
         <small>© {new Date().getFullYear()} Fieldnotes Supply Co.</small>
       </section>

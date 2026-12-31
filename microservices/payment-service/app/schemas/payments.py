@@ -41,6 +41,7 @@ class PaymentStartOut(BaseModel):
     qr_payload: str | None = None
     qr_image: str | None = None
     check_interval_seconds: int | None = None
+    merchant_name: str | None = None
 
 
 class PaymentQrOut(BaseModel):
@@ -49,6 +50,7 @@ class PaymentQrOut(BaseModel):
     expires_at: datetime | None
     qr_payload: str
     qr_image: str
+    merchant_name: str | None = None
 
 
 class Health(BaseModel):

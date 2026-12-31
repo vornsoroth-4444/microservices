@@ -34,6 +34,8 @@ docker compose --env-file .env.checkout logs --tail 30 iam customer product orde
 
 Compose waits for [readiness](http://localhost:8000/ready) before starting the shop. This checks PostgreSQL, IAM's signing keys and the Spring health endpoints. It makes no payment provider requests. Open [the shop](http://localhost:5173) and [FastAPI docs](http://localhost:8000/docs). Use the local IAM seed account `user` with the development password in [InitCore.java](microservices/iam-service/iam-main/src/main/java/kh/edu/istad/platform/iam/init/InitCore.java). This is a development stack with seeded accounts. Only the shop and FastAPI bind to host loopback. Do not expose the seed accounts or service ports publicly.
 
+The shop sign-in screen also offers Google and GitHub through the existing IAM service. The shop starts OAuth at IAM, then IAM returns its signed token to the shop callback. The browser removes the token from the URL before loading the customer profile. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in the IAM service environment. Use `localhost` for both the shop and IAM URLs so the temporary return cookie is shared across their ports. The Payment API reads signing keys from the same IAM instance.
+
 Choose **Sign in**, **Add to bag**, **Place order**, a payment method, and **Continue to payment**. Only items with positive available stock can be added to the bag. The receipt shows the order number, items and paid total. **Payments** reopens your last 20 attempts. A refreshed Stripe checkout waits for confirmation. Cancel it to close the open session and choose another method on the same order. An active bank QR stays reserved until the bank confirms its outcome.
 
 After changing credentials, run `docker compose --env-file .env.checkout up -d --force-recreate api`. Stop with `docker compose --env-file .env.checkout down`. Data stays in the project-specific volumes. Compose initializes fresh databases using [the existing PostgreSQL scripts](deployment/postgres/init_db). The API uses `checkout_payments` and `checkout_bakong_checks`, leaving previous standalone tables alone.
@@ -93,7 +95,7 @@ The API checks the IAM `ADMIN` role for `GET /api/admin/categories`, `GET /api/a
 
 | Service | Internal address | Responsibility |
 | --- | --- | --- |
-| IAM | iam:9000 | REST login and RSA signing keys at `/oauth2/jwks` |
+| IAM | host.docker.internal:9000 | Existing IAM website, REST login and RSA signing keys at `/oauth2/jwks` |
 | Product | product:9093 | Reads the public catalog and handles internal catalog edits under `/internal/admin` |
 | Customer | customer:9091 | Loads a MongoDB customer by IAM subject UUID and provisions an active profile on first use. Existing profiles with unrelated UUIDs remain separate. |
 | Order | order:9092 | Looks up product prices, stores line snapshots and the total in one transaction, and accepts an idempotent paid receipt |

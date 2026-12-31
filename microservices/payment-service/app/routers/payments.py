@@ -37,7 +37,8 @@ def start_khqr(payment: Payment, db: AsyncSession) -> PaymentStartOut:
     db.add(BakongCheck(payment_id=payment.id, receiver=settings.bakong_account_id,
                        next_check=now))
     return PaymentStartOut(payment=payment, qr_payload=qr, qr_image=qr_data_url(qr),
-                           check_interval_seconds=settings.payment_check_interval_seconds)
+                           check_interval_seconds=settings.payment_check_interval_seconds,
+                           merchant_name=settings.bakong_merchant_name)
 
 
 async def start_stripe(payment: Payment, mode: str) -> PaymentStartOut:
@@ -131,7 +132,8 @@ async def get_payment_qr(payment_id: UUID, user: User, request: Request, db: Asy
     if "image/png" in request.headers.get("accept", ""):
         return Response(qr_png(payment.qr_payload), media_type="image/png", headers={"Cache-Control": "no-store"})
     return PaymentQrOut(payment_id=payment.id, status=payment.status, expires_at=payment.expires_at,
-                        qr_payload=payment.qr_payload, qr_image=qr_data_url(payment.qr_payload))
+                        qr_payload=payment.qr_payload, qr_image=qr_data_url(payment.qr_payload),
+                        merchant_name=settings.bakong_merchant_name)
 
 
 @router.post("/payments/{payment_id}/check", response_model=PaymentOut)

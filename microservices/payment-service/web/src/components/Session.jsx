@@ -5,7 +5,9 @@ import LoginPage from "./LoginPage";
 
 export default function Session({ children }) {
   const [customer, setCustomer] = useState(null);
-  const [checking, setChecking] = useState(() => !!sessionStorage.getItem("accessToken"));
+  const [checking, setChecking] = useState(() =>
+    !!sessionStorage.getItem("accessToken") || new URLSearchParams(window.location.search).has("token"),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -16,6 +18,15 @@ export default function Session({ children }) {
       setError("Your session has expired. Please sign in again.");
     }
     window.addEventListener("session-ended", expired);
+    const params = new URLSearchParams(window.location.search);
+    const socialToken = params.get("token");
+    if (socialToken) {
+      sessionStorage.setItem("accessToken", socialToken);
+      params.delete("token");
+      params.delete("social");
+      const query = params.toString();
+      history.replaceState(null, "", location.pathname + (query ? `?${query}` : "") + location.hash);
+    }
     if (sessionStorage.getItem("accessToken")) {
       apiRequest("/api/customers/me")
         .then(profile => { if (mounted) setCustomer(profile); })

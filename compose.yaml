@@ -102,8 +102,8 @@ services:
     environment:
       DATABASE_URL: ${PAYMENT_DATABASE_URL:-postgresql+asyncpg://iteuser:${CHECKOUT_DB_PASSWORD}@postgres:5432/db_payment}
       CHECKOUT_SECRET: ${CHECKOUT_SECRET}
-      IAM_URL: http://iam:9000
-      IAM_ISSUER: http://iam:9000
+      IAM_URL: http://host.docker.internal:9000
+      IAM_ISSUER: http://localhost:9000
       CUSTOMER_URL: http://customer:9091
       ORDER_URL: http://order:9092
       PRODUCT_URL: http://product:9093
