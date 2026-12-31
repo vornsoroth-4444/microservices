@@ -8,12 +8,11 @@ public class Product extends BaseEntity<ProductId> {
     private String name;
     private Money price;
 
-
-    private Product(Builder builder) {
-        super.setId(builder.id);
-        name = builder.name;
-        price = builder.price;
+    public void updateConfirmedNameAndPrice(String name, Money price) {
+        this.name = name;
+        this.price = price;
     }
+
     public String getName() {
         return name;
     }
@@ -22,13 +21,15 @@ public class Product extends BaseEntity<ProductId> {
         return price;
     }
 
-
-
-    public void updateConfirmedNameAndPrice(String name , Money price){
-        this.name = name ;
-        this.price = price;
+    private Product(Builder builder) {
+        super.setId(builder.id);
+        name = builder.name;
+        price = builder.price;
     }
 
+    public static Builder builder() {
+        return new Builder();
+    }
 
     public static final class Builder {
         private ProductId id;
@@ -36,10 +37,6 @@ public class Product extends BaseEntity<ProductId> {
         private Money price;
 
         private Builder() {
-        }
-
-        public static Builder builder() {
-            return new Builder();
         }
 
         public Builder id(ProductId val) {

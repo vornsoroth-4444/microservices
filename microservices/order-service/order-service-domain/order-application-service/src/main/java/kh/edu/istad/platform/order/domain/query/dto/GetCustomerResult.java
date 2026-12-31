@@ -1,4 +1,4 @@
-package kh.edu.istad.platform.order.domain.dto;
+package kh.edu.istad.platform.order.domain.query.dto;
 
 import kh.edu.istad.common.domain.valueobject.CustomerId;
 

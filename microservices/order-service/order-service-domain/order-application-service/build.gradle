@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    api 'org.springframework:spring-tx'
     api 'io.projectreactor:reactor-core'
     api 'kh.edu.istad:order-domain-core'
 }

@@ -20,15 +20,6 @@ public class OrderItem extends BaseEntity<OrderItemId> {
         this.orderId = orderId;
     }
 
-    private OrderItem(Builder builder) {
-        super.setId(builder.id);
-        orderId = builder.orderId;
-        product = builder.product;
-        quantity = builder.quantity;
-        price = builder.price;
-        subTotal = builder.subTotal;
-    }
-
     public OrderId getOrderId() {
         return orderId;
     }
@@ -49,7 +40,18 @@ public class OrderItem extends BaseEntity<OrderItemId> {
         return subTotal;
     }
 
+    private OrderItem(Builder builder) {
+        super.setId(builder.id);
+        orderId = builder.orderId;
+        product = builder.product;
+        quantity = builder.quantity;
+        price = builder.price;
+        subTotal = builder.subTotal;
+    }
 
+    public static Builder builder() {
+        return new Builder();
+    }
 
 
     public static final class Builder {
@@ -61,10 +63,6 @@ public class OrderItem extends BaseEntity<OrderItemId> {
         private Money subTotal;
 
         private Builder() {
-        }
-
-        public static Builder builder() {
-            return new Builder();
         }
 
         public Builder id(OrderItemId val) {

@@ -1,6 +1,6 @@
 package kh.edu.istad.platform.order.client.httpClient;
 
-import kh.edu.istad.platform.order.domain.dto.QueryCustomerResult;
+import kh.edu.istad.platform.order.domain.query.dto.QueryCustomerResult;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.service.annotation.GetExchange;

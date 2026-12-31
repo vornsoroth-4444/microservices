@@ -21,10 +21,14 @@ public class Customer extends AggregateRoot<CustomerId> {
     }
 
     private Customer(Builder builder) {
-       super.setId(builder.id);
+        super.setId(builder.id);
         username = builder.username;
         familyName = builder.familyName;
         givenName = builder.givenName;
+    }
+
+    public static Builder builder() {
+        return new Builder();
     }
 
 
@@ -35,10 +39,6 @@ public class Customer extends AggregateRoot<CustomerId> {
         private String givenName;
 
         private Builder() {
-        }
-
-        public static Builder builder() {
-            return new Builder();
         }
 
         public Builder id(CustomerId val) {

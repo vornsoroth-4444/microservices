@@ -1,6 +1,6 @@
 package kh.edu.istad.platform.order.messaging.publisher;
 
-import kh.edu.istad.platform.order.domain.port.out.message.MessagePublisher;
+import kh.edu.istad.platform.order.domain.port.output.message.MessagePublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;

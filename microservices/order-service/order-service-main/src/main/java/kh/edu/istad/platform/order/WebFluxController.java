@@ -1,9 +1,9 @@
 package kh.edu.istad.platform.order;
 
 import kh.edu.istad.platform.order.config.ServicePropConfig;
-import kh.edu.istad.platform.order.domain.dto.GetCustomerResult;
-import kh.edu.istad.platform.order.domain.dto.QueryCustomerResult;
-import kh.edu.istad.platform.order.domain.port.out.client.CustomerServiceClient;
+import kh.edu.istad.platform.order.domain.query.dto.GetCustomerResult;
+import kh.edu.istad.platform.order.domain.query.dto.QueryCustomerResult;
+import kh.edu.istad.platform.order.domain.port.output.client.CustomerServiceClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,9 +14,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 
 @RefreshScope
 @RestController
