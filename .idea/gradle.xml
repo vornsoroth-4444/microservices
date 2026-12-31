@@ -21,6 +21,14 @@
                   <project path="$PROJECT_DIR$/istad-common/istad-common-webflux" />
                 </projects>
               </build>
+              <build path="$PROJECT_DIR$/istad-common-kafka" name="istad-common-kafka">
+                <projects>
+                  <project path="$PROJECT_DIR$/istad-common-kafka" />
+                  <project path="$PROJECT_DIR$/istad-common-kafka/istad-common-kafka-consumer" />
+                  <project path="$PROJECT_DIR$/istad-common-kafka/istad-common-kafka-model" />
+                  <project path="$PROJECT_DIR$/istad-common-kafka/istad-common-kafka-producer" />
+                </projects>
+              </build>
               <build path="$PROJECT_DIR$/microservices" name="microservices">
                 <projects>
                   <project path="$PROJECT_DIR$/microservices" />
@@ -41,6 +49,11 @@
                   <project path="$PROJECT_DIR$/microservices/customer-service/customer-service-message" />
                   <project path="$PROJECT_DIR$/microservices/customer-service/customer-service-persistence" />
                   <project path="$PROJECT_DIR$/microservices/customer-service/customer-service-restapi" />
+                </projects>
+              </build>
+              <build path="$PROJECT_DIR$/microservices/email-service" name="email-service">
+                <projects>
+                  <project path="$PROJECT_DIR$/microservices/email-service" />
                 </projects>
               </build>
               <build path="$PROJECT_DIR$/microservices/gateway-server" name="gateway-server">
@@ -80,6 +93,10 @@
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/build-logic" />
             <option value="$PROJECT_DIR$/istad-common" />
+            <option value="$PROJECT_DIR$/istad-common-kafka" />
+            <option value="$PROJECT_DIR$/istad-common-kafka/istad-common-kafka-consumer" />
+            <option value="$PROJECT_DIR$/istad-common-kafka/istad-common-kafka-model" />
+            <option value="$PROJECT_DIR$/istad-common-kafka/istad-common-kafka-producer" />
             <option value="$PROJECT_DIR$/istad-common/istad-common-domain" />
             <option value="$PROJECT_DIR$/istad-common/istad-common-restapi" />
             <option value="$PROJECT_DIR$/istad-common/istad-common-swagger" />
@@ -94,6 +111,7 @@
             <option value="$PROJECT_DIR$/microservices/customer-service/customer-service-message" />
             <option value="$PROJECT_DIR$/microservices/customer-service/customer-service-persistence" />
             <option value="$PROJECT_DIR$/microservices/customer-service/customer-service-restapi" />
+            <option value="$PROJECT_DIR$/microservices/email-service" />
             <option value="$PROJECT_DIR$/microservices/gateway-server" />
             <option value="$PROJECT_DIR$/microservices/iam-service" />
             <option value="$PROJECT_DIR$/microservices/notification-service" />
@@ -126,14 +144,6 @@
           <set>
             <option value="$PROJECT_DIR$/build-logic" />
             <option value="$PROJECT_DIR$/microservices/gateway-server" />
-          </set>
-        </option>
-      </GradleProjectSettings>
-      <GradleProjectSettings>
-        <option name="externalProjectPath" value="$PROJECT_DIR$/microservices/notification-service" />
-        <option name="modules">
-          <set>
-            <option value="$PROJECT_DIR$/microservices/notification-service" />
           </set>
         </option>
       </GradleProjectSettings>

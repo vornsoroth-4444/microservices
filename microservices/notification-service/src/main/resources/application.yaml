@@ -5,3 +5,6 @@ spring:
     name: notification-service
   kafka:
     bootstrap-servers: localhost:29092,localhost:29094,localhost:29096
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer

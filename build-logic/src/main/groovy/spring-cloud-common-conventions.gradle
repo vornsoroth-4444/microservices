@@ -2,6 +2,8 @@ plugins {
     id 'spring-boot-common-conventions'
 }
 
+group = 'kh.edu.istad'
+version = '1.0.0'
 
 ext {
     springCloudVersion = "2025.1.4"
